@@ -1,0 +1,210 @@
+# S1 · Project spec
+#
+# Every analysis choice lives here, and every notebook reads this file from GitHub.
+# Most values copy the NSD setup of the APA paper ([2], Höfling et al. 2026;
+# github.com/bethgelab/alignment-pattern-analysis, configs/benchmark_nsd.yaml).
+# That keeps our numbers comparable to theirs and lets their code run on our data.
+#
+#   "team:" = a proposal to confirm at the Phase 0 meeting.
+#   Freeze the file before anyone looks at results. After that, change it only
+#   in a commit that says why.
+#
+# [1] Marcos-Manchón & Fuentemilla 2026, Commun Biol (two routes)
+# [2] Höfling et al. 2026, ICLR (alignment pattern analysis, APA)
+
+status: draft                     # -> frozen after Phase 0
+
+
+# ── Brain data (S2) ───────────────────────────────────────────────────────
+# s2_data.ipynb builds it on Drive; nsd_data.py loads it.
+
+data:
+  subjects: [1, 2, 3, 4, 5, 6, 7, 8]
+  betas: betas_fithrf_GLMdenoise_RR    # NSD single-trial GLMsingle betas
+  space: fsaverage                     # as [2]. The leave-one-out baseline averages vertices across people
+  zscore: session                      # each vertex over the 750 trials of its session
+
+images:
+  pool: shared1000                     # shared id 1..1000 = NSD's sharedix order (= [2]'s stimulus_id)
+  min_reps: 2                          # keep images every subject saw at least twice (as [2])
+  n_images: 766                        # what min_reps gives; S2 checks it
+  repeats: mean                        # average the 2-3 repeats
+
+split:                                 # fixed half split, used by S3 and S5
+  train_fraction: 0.5                  # [2]'s rule: shared id divisible by 1 / (1 - train_fraction) -> half B
+  half_A: 375                          # odd shared ids: layer selection, ridge fitting ("train" in [2]'s code)
+  half_B: 391                          # even shared ids: every reported score ("test" in [2]'s code)
+  # No seed: the split is a fixed function of the shared id, so an image never
+  # changes half when the image set or subject set changes.
+  # [2]'s own NSD runs use 0.8 (618 / 148).
+
+rois:
+  atlas: HCP-MMP1                      # Glasser 2016, the fsaverage annot [2] uses (figshare 3498446).
+                                       # NSD's own fsaverage copy differs at parcel borders, so don't mix them.
+  names: [V1, V2, V3, V4, V3A, V3B, V6, V6A, V7, V8, FFC, PIT, IPS1, MST, MT, FST, LO1, LO2, LO3]
+  hemispheres: merged
+  vertex_stride: 6                     # every 6th vertex of each ROI per hemisphere (as [2])
+  min_ncsnr: 0.2                       # drop vertices with NSD noise-ceiling SNR below this (as [2])
+
+
+# ── Model features (S4) ───────────────────────────────────────────────────
+
+features:
+  images: shared1000                   # all 1,000 shared images, rows in shared-id order
+  input_size: 224                      # 425 px NSD image -> 224 px, bilinear, no crop; each checkpoint's own mean/std.
+                                       # [2] fed CNNs 256 px. We use one size so CNN-ViT pairs see the same input.
+  layers: block outputs                # all blocks if <= 15, else 15 spread over depth (lists under each model)
+  pooling: none                        # flatten the whole map (CNN) or all tokens incl. CLS (ViT), as [2]
+  projection:
+    method: sparse_random_projection   # sklearn SparseRandomProjection; fit on the feature size, transform batch by batch
+    n_components: 5080                 # Johnson-Lindenstrauss bound for 375 images at eps 0.1 = [2]'s "auto" on half A
+    seed: 1234                         # (as [2]). A layer with fewer features keeps its own size
+  file: features/{model}.h5            # one dataset per layer: 1000 x 5080, float32
+
+vit_blocks: &vit12 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+resnet50_blocks: &rn50 [layer1.0, layer1.1, layer1.2, layer2.0, layer2.1, layer2.2, layer2.3,
+                        layer3.1, layer3.2, layer3.3, layer3.4, layer3.5, layer4.0, layer4.1, layer4.2]
+
+models:                                # team: confirm the checkpoints
+  resnet50:
+    load: {source: timm, name: resnet50.a1_in1k}
+    arch: cnn
+    data: imagenet1k
+    objective: supervised
+    owner: Meysam
+    layers: *rn50                      # [2]'s list
+  convnext_base:
+    load: {source: timm, name: convnext_base.fb_in1k}
+    arch: cnn
+    data: imagenet1k
+    objective: supervised
+    owner: Meysam
+    layers: [stages.0.blocks.0, stages.0.blocks.2, stages.1.blocks.2, stages.2.blocks.1, stages.2.blocks.4,
+             stages.2.blocks.6, stages.2.blocks.9, stages.2.blocks.11, stages.2.blocks.14, stages.2.blocks.17,
+             stages.2.blocks.19, stages.2.blocks.22, stages.2.blocks.24, stages.3.blocks.0, stages.3.blocks.2]   # [2]'s list
+  vit_base:
+    load: {source: timm, name: deit_base_patch16_224.fb_in1k}   # supervised ViT-B/16, ImageNet-1k only
+    arch: vit
+    data: imagenet1k
+    objective: supervised
+    owner: Kaushik
+    layers: *vit12                     # blocks.{i}
+  clip_rn50:
+    load: {source: open_clip, name: RN50, pretrained: openai}
+    arch: cnn
+    data: openai_wit400m
+    objective: clip
+    owner: Kaushik
+    layers: [layer1.0, layer1.1, layer1.2, layer2.0, layer2.1, layer2.2, layer3.0, layer3.1,
+             layer3.2, layer3.3, layer3.4, layer3.5, layer4.0, layer4.1, layer4.2]   # [2]'s list, under visual.
+  clip_vitb16:
+    load: {source: open_clip, name: ViT-B-16, pretrained: openai}
+    arch: vit
+    data: openai_wit400m
+    objective: clip
+    owner: Jingyuan
+    layers: *vit12                     # visual.transformer.resblocks.{i}
+  dinov2_vitb14:
+    load: {source: timm, name: vit_base_patch14_dinov2.lvd142m}
+    arch: vit
+    data: lvd142m
+    objective: dinov2
+    owner: Joseph
+    layers: *vit12                     # blocks.{i}
+  dino_rn50:
+    load: {source: torch_hub, repo: facebookresearch/dino:main, name: dino_resnet50}
+    arch: cnn
+    data: imagenet1k
+    objective: dino
+    owner: Joseph
+    layers: *rn50
+  dino_vitb16:                         # team: new, so the DINO pair holds data and objective fixed
+    load: {source: torch_hub, repo: facebookresearch/dino:main, name: dino_vitb16}
+    arch: vit
+    data: imagenet1k
+    objective: dino
+    owner: Joseph
+    layers: *vit12                     # blocks.{i}
+
+h2_pairs:                              # same objective and data, only the architecture differs
+  - [clip_rn50, clip_vitb16]
+  - [resnet50, vit_base]
+  - [convnext_base, vit_base]
+  - [dino_rn50, dino_vitb16]           # team: the proposal pairs DINO-RN50 with DINOv2, which also changes data and objective
+
+
+# ── Alignment and APA (S3, S5) ────────────────────────────────────────────
+
+rsa:                                   # as [2]
+  rdm: correlation                     # 1 - Pearson r between two images' patterns
+  compare: pearson                     # Pearson r between the RDMs' upper triangles
+
+ridge:                                 # as [2]
+  standardize: true                    # z-score features and vertices on half A
+  alphas: [0, 9, 19]                   # np.logspace(0, 9, 19); RidgeCV picks one alpha per ROI (efficient leave-one-out)
+  folds: 5                             # KFold on half A (shuffle, seed 1): 5 models, each scored on half B, then averaged
+  score: r2                            # mean over vertices, [2]'s main score. Save Pearson r too
+
+layer_selection: half_A                # per model and ROI: best subject-mean score on half A, reported on half B (as [2])
+
+apa:                                   # as [2]
+  pattern: scores of one predictor on the 19 ROIs of one target subject
+  similarity: pearson                  # APS = r between a model's pattern and each brain-to-brain pattern for that ROI, averaged
+  main_outcome: raw                    # raw scores, not ceiling-normalized
+
+noise_ceiling:
+  upper: leave_one_out                 # each subject vs the vertex-wise mean of the other 7 (as [2])
+  lower: pairwise                      # mean over the other subjects, one at a time (as [2])
+  split_half: true                     # extra, not in [2]: repeat 1 vs repeat 2 within a subject
+
+stats:
+  bootstrap: 1000                      # resample subjects with replacement, seed = resample index (as [2])
+  ci: 95                               # percentile interval
+  equivalence: best_model_ci           # a model ties the best one if its mean >= the best model's lower CI bound (as [2])
+  alpha: 0.05
+  fdr: benjamini_hochberg              # across models x ROIs
+  permutations: 1000                   # image-label shuffles for single-score p-values
+  ranking: spearman                    # H1: per-ROI-score ranking vs APS ranking of the models
+
+seeds:
+  projection: 1234
+  ridge_folds: 1
+  bootstrap: resample_index
+  permutation: 0
+
+
+# ── H3 (Jingyuan) ─────────────────────────────────────────────────────────
+
+h3:                                    # team: fix before results
+  model: clip_vitb16
+  layer: 11                            # last block, 0-based
+  attention: cls_to_patches            # [CLS] -> 196 patch tokens, mean over the 12 heads
+  entropy: normalized                  # Shannon entropy / log(196)
+  artifact_removal: [false, true]      # report both. team: the high-norm token threshold
+  images: all_seen                     # every image each subject saw (up to 10,000), from the S2 trial table
+  route_index: scene_minus_people      # per trial, then averaged over repeats
+  scene_route: []                      # team: Glasser parcels, from [1]
+  people_route: []                     # team
+  covariates: [coco_category, object_count, object_area]   # Joseph
+
+
+# ── Files on the shared Drive (relative to DRIVE_DIR) ─────────────────────
+
+paths:
+  images: shared1000.csv               # one row per shared id: nsd_id, coco_id, repeats per subject, in_set, half
+  stimuli: stimuli/images/{shared_id:04d}.png
+  brain: fsaverage/subj{subj:02d}.h5
+  apa_export: apa/                     # the same data in [2]'s own layout
+  volume: 907images_8subjects/subj{subj:02d}.h5   # whole-cortex volume betas from nsd_shared_betas.ipynb
+  features: features/{model}.h5
+  results: results/
+
+
+# ── Replications ──────────────────────────────────────────────────────────
+
+replication:
+  apa: run [2]'s code on apa/ with the configs S2 writes. For their exact NSD setup set train_fraction to 0.8.
+  two_route: >-
+    [1]'s code (github.com/memory-formation/shared-representations) uses volume betas (func1mm),
+    360 one-hemisphere Glasser parcels and single-trial RDMs that pair repeat i of one subject with
+    repeat i+1 of the other. Start from their Figshare derivatives (doi 10.6084/m9.figshare.30753239).
