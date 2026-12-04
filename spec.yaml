@@ -1,9 +1,10 @@
 # S1 · Project spec
 #
 # Every analysis choice lives here, and every notebook reads this file from GitHub.
-# Most values copy the NSD setup of the APA paper ([2], Höfling et al. 2026;
-# github.com/bethgelab/alignment-pattern-analysis, configs/benchmark_nsd.yaml).
-# That keeps our numbers comparable to theirs and lets their code run on our data.
+# The whole team decides; Kaushik writes it up. Choices already made in the team
+# plan are marked "(plan)". Most other values copy the NSD setup of the APA paper
+# ([2], Höfling et al. 2026; github.com/bethgelab/alignment-pattern-analysis,
+# configs/benchmark_nsd.yaml), so our numbers stay comparable and their code runs on our data.
 #
 #   "team:" = a proposal to confirm at the Phase 0 meeting.
 #   Freeze the file before anyone looks at results. After that, change it only
@@ -24,21 +25,22 @@ data:
   space: fsaverage                     # as [2]. The leave-one-out baseline averages vertices across people
   zscore: session                      # each vertex over the 750 trials of its session
 
-images:
+images:                                # (plan) shared image set
   pool: shared1000                     # shared id 1..1000 = NSD's sharedix order (= [2]'s stimulus_id)
   min_reps: 2                          # keep images every subject saw at least twice (as [2])
   n_images: 766                        # what min_reps gives; S2 checks it
   repeats: mean                        # average the 2-3 repeats
+  per_subject: all_seen                # (plan) for H3 and S9: every image each subject saw (S2 trial table, nd.load_parcels)
 
 split:                                 # fixed half split, used by S3 and S5
   train_fraction: 0.5                  # [2]'s rule: shared id divisible by 1 / (1 - train_fraction) -> half B
   half_A: 375                          # odd shared ids: layer selection, ridge fitting ("train" in [2]'s code)
   half_B: 391                          # even shared ids: every reported score ("test" in [2]'s code)
-  # No seed: the split is a fixed function of the shared id, so an image never
-  # changes half when the image set or subject set changes.
-  # [2]'s own NSD runs use 0.8 (618 / 148).
+  seed: null                           # team: the plan asks for a seed. [2]'s rule is deterministic, so it needs none,
+                                       # and an image never changes half when the image or subject set changes.
+                                       # A seeded random split would be one line in S2. [2]'s own NSD runs use 0.8 (618 / 148).
 
-rois:
+rois:                                  # (plan) ROI list
   atlas: HCP-MMP1                      # Glasser 2016, the fsaverage annot [2] uses (figshare 3498446).
                                        # NSD's own fsaverage copy differs at parcel borders, so don't mix them.
   names: [V1, V2, V3, V4, V3A, V3B, V6, V6A, V7, V8, FFC, PIT, IPS1, MST, MT, FST, LO1, LO2, LO3]
@@ -53,13 +55,17 @@ features:
   images: shared1000                   # all 1,000 shared images, rows in shared-id order
   input_size: 224                      # 425 px NSD image -> 224 px, bilinear, no crop; each checkpoint's own mean/std.
                                        # [2] fed CNNs 256 px. We use one size so CNN-ViT pairs see the same input.
-  layers: block outputs                # all blocks if <= 15, else 15 spread over depth (lists under each model)
-  pooling: none                        # flatten the whole map (CNN) or all tokens incl. CLS (ViT), as [2]
-  projection:
+  layers: block outputs                # (plan) up to 15 equally spaced blocks: all if a model has <= 15 (lists under each model)
+  pooling:                             # (plan). [2] used none: it flattened whole maps
+    vit: cls                           # main: the [CLS] token
+    vit_robustness: patch_mean         # mean over patch tokens, high-norm artifact tokens removed (S8)
+    cnn: global_average                # mean over the spatial map
+  projection:                          # (plan) dimension and seed
     method: sparse_random_projection   # sklearn SparseRandomProjection; fit on the feature size, transform batch by batch
     n_components: 5080                 # Johnson-Lindenstrauss bound for 375 images at eps 0.1 = [2]'s "auto" on half A
-    seed: 1234                         # (as [2]). A layer with fewer features keeps its own size
-  file: features/{model}.h5            # one dataset per layer: 1000 x 5080, float32
+    seed: 1234                         # (as [2]). A layer with fewer features keeps its own size, so with the
+                                       # pooling above nothing is projected; it only matters for unpooled checks
+  file: features/{model}.h5            # one dataset per layer and pooling: 1000 images (shared-id order) x features, float32
 
 vit_blocks: &vit12 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 resnet50_blocks: &rn50 [layer1.0, layer1.1, layer1.2, layer2.0, layer2.1, layer2.2, layer2.3,
@@ -95,8 +101,8 @@ models:                                # team: confirm the checkpoints
     data: openai_wit400m
     objective: clip
     owner: Kaushik
-    layers: [layer1.0, layer1.1, layer1.2, layer2.0, layer2.1, layer2.2, layer3.0, layer3.1,
-             layer3.2, layer3.3, layer3.4, layer3.5, layer4.0, layer4.1, layer4.2]   # [2]'s list, under visual.
+    layers: *rn50                      # under visual. Same 15 blocks as the other RN50s, as the plan's rule gives
+                                       # ([2] dropped layer2.3 here instead of layer3.0)
   clip_vitb16:
     load: {source: open_clip, name: ViT-B-16, pretrained: openai}
     arch: vit
@@ -143,7 +149,7 @@ ridge:                                 # as [2]
   standardize: true                    # z-score features and vertices on half A
   alphas: [0, 9, 19]                   # np.logspace(0, 9, 19); RidgeCV picks one alpha per ROI (efficient leave-one-out)
   folds: 5                             # KFold on half A (shuffle, seed 1): 5 models, each scored on half B, then averaged
-  score: r2                            # mean over vertices, [2]'s main score. Save Pearson r too
+  score: r2                            # team: the plan leaves R² or Pearson r open. R² is [2]'s main score; r is saved too
 
 layer_selection: half_A                # per model and ROI: best subject-mean score on half A, reported on half B (as [2])
 
@@ -152,7 +158,7 @@ apa:                                   # as [2]
   similarity: pearson                  # APS = r between a model's pattern and each brain-to-brain pattern for that ROI, averaged
   main_outcome: raw                    # raw scores, not ceiling-normalized
 
-noise_ceiling:
+noise_ceiling:                         # S3 computes all three
   upper: leave_one_out                 # each subject vs the vertex-wise mean of the other 7 (as [2])
   lower: pairwise                      # mean over the other subjects, one at a time (as [2])
   split_half: true                     # extra, not in [2]: repeat 1 vs repeat 2 within a subject
@@ -160,7 +166,7 @@ noise_ceiling:
 stats:
   bootstrap: 1000                      # resample subjects with replacement, seed = resample index (as [2])
   ci: 95                               # percentile interval
-  equivalence: best_model_ci           # a model ties the best one if its mean >= the best model's lower CI bound (as [2])
+  equivalence: best_model_ci           # team: the margin. [2]'s rule: a model ties the best one if its mean >= the best model's lower CI bound
   alpha: 0.05
   fdr: benjamini_hochberg              # across models x ROIs
   permutations: 1000                   # image-label shuffles for single-score p-values
@@ -180,7 +186,7 @@ h3:                                    # team: fix before results
   layer: 11                            # last block, 0-based
   attention: cls_to_patches            # [CLS] -> 196 patch tokens, mean over the 12 heads
   entropy: normalized                  # Shannon entropy / log(196)
-  artifact_removal: [false, true]      # report both. team: the high-norm token threshold
+  artifact_removal: [false, true]      # report both (S8). team: the high-norm token threshold
   images: all_seen                     # every image each subject saw (up to 10,000), from the S2 trial table
   route_index: scene_minus_people      # per trial, then averaged over repeats
   scene_route: []                      # team: Glasser parcels, from [1]
@@ -197,7 +203,11 @@ paths:
   apa_export: apa/                     # the same data in [2]'s own layout
   volume: 907images_8subjects/subj{subj:02d}.h5   # whole-cortex volume betas from nsd_shared_betas.ipynb
   features: features/{model}.h5
-  results: results/
+  results: results/                    # e.g. results/s3_brain.csv (S3)
+
+results:                               # S6 (Kaushik, fixed in Phase 0): every component writes one long table
+  columns: [model, layer, roi, subject, metric, split, pooling, score]
+  split: [A, B]                        # A = fitting and layer selection ([2]'s "train"), B = reported ("test")
 
 
 # ── Replications ──────────────────────────────────────────────────────────

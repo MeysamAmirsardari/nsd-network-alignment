@@ -7,9 +7,25 @@ Team code for our project on brain–model alignment across visual cortex region
 | [`spec.yaml`](spec.yaml) | **S1.** Every analysis choice: subjects, images, half split, ROIs, models and layers, metrics, stats. Every notebook reads it | |
 | [`s2_data.ipynb`](s2_data.ipynb) | **S2.** Builds the brain data on Drive: image table and half split, fsaverage betas for the ROIs, parcel means for every trial, and a copy for the APA code | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/MeysamAmirsardari/nsd-network-alignment/blob/main/s2_data.ipynb) |
 | [`nsd_data.py`](nsd_data.py) | **S2 loaders.** Per-ROI response matrices, NCSNR, all-trial parcel means | |
+| [`s3_brain_apa.ipynb`](s3_brain_apa.ipynb) | **S3.** The brain-to-brain reference, computed with the APA code: brain-to-brain profiles, leave-one-subject-out baseline, split-half noise ceilings, brain-to-brain APS. RSA and ridge. Writes `results/s3_brain.csv` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/MeysamAmirsardari/nsd-network-alignment/blob/main/s3_brain_apa.ipynb) |
 | [`nsd_shared_betas.ipynb`](nsd_shared_betas.ipynb) | Volume (1.8 mm) betas for the shared images, for the two-route replication | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/MeysamAmirsardari/nsd-network-alignment/blob/main/nsd_shared_betas.ipynb) |
 
 Sign the [NSD Data Access Agreement](https://naturalscenesdataset.org) before running anything.
+
+## Who does what
+
+| | Component | Owner | Needs |
+|---|---|---|---|
+| S1 | Spec: every analysis choice ([`spec.yaml`](spec.yaml)) | whole team; Kaushik writes it up | |
+| S2 | Brain data: (a) shared images, per-ROI responses, fixed half split; (b) every image each subject saw, per trial | Meysam | S1 |
+| S3 | Brain-side APA: brain-to-brain profiles, leave-one-subject-out baseline, split-half ceilings | Meysam | S2 |
+| S4 | Feature extraction template: hooks, each model's own preprocessing, pooling, random projection, one storage format | Joseph | S1 |
+| S5 | Model-side alignment and APA: RSA, ridge, layer selection on half A, scores on half B, model profiles, APS, bootstrap | Kaushik | S1, S2 |
+| S6 | Results table: `model, layer, roi, subject, metric, split, pooling, score` (`results:` in the spec) | Kaushik | |
+| S7 | Statistics: equivalence tests, paired bootstrap, permutation tests, rank correlation, FDR | Meysam | S6 |
+| S8 | Artifact tokens: find high-norm tokens in each ViT, features with and without them | Jingyuan | S4 |
+| S9 | COCO covariates: category, object count, object size for every image each subject saw | Joseph | S1 |
+| Plots | Standard figures from the S6 table | Meysam | S6 |
 
 ## Loading the data in any notebook
 
