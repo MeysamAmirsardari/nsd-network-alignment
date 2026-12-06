@@ -70,73 +70,61 @@ features:
 vit_blocks: &vit12 [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 resnet50_blocks: &rn50 [layer1.0, layer1.1, layer1.2, layer2.0, layer2.1, layer2.2, layer2.3,
                         layer3.1, layer3.2, layer3.3, layer3.4, layer3.5, layer4.0, layer4.1, layer4.2]
+convnext_base_blocks: &cnb [stages.0.blocks.0, stages.0.blocks.2, stages.1.blocks.2, stages.2.blocks.1, stages.2.blocks.4,
+                            stages.2.blocks.6, stages.2.blocks.9, stages.2.blocks.11, stages.2.blocks.14, stages.2.blocks.17,
+                            stages.2.blocks.19, stages.2.blocks.22, stages.2.blocks.24, stages.3.blocks.0, stages.3.blocks.2]
 
-models:                                # team: confirm the checkpoints
-  resnet50:
-    load: {source: timm, name: resnet50.a1_in1k}
+models:                                # (plan) the model list and owners from the team doc. Checkpoints checked to exist
+  resnet50:                            # H1 only
+    load: {source: timm, name: resnet50.a1_in1k}   # the same checkpoint as [2]
     arch: cnn
     data: imagenet1k
     objective: supervised
     owner: Meysam
     layers: *rn50                      # [2]'s list
-  convnext_base:
-    load: {source: timm, name: convnext_base.fb_in1k}
-    arch: cnn
-    data: imagenet1k
-    objective: supervised
-    owner: Meysam
-    layers: [stages.0.blocks.0, stages.0.blocks.2, stages.1.blocks.2, stages.2.blocks.1, stages.2.blocks.4,
-             stages.2.blocks.6, stages.2.blocks.9, stages.2.blocks.11, stages.2.blocks.14, stages.2.blocks.17,
-             stages.2.blocks.19, stages.2.blocks.22, stages.2.blocks.24, stages.3.blocks.0, stages.3.blocks.2]   # [2]'s list
-  vit_base:
-    load: {source: timm, name: deit_base_patch16_224.fb_in1k}   # supervised ViT-B/16, ImageNet-1k only
+  clip_vitb16:
+    load: {source: open_clip, name: ViT-B-16, pretrained: laion400m_e32}   # team: e32 (final epoch) or e31
     arch: vit
-    data: imagenet1k
+    data: laion400m
+    objective: clip
+    owner: Joseph
+    layers: *vit12                     # visual.transformer.resblocks.{i}
+  clip_convnext_base:
+    load: {source: open_clip, name: convnext_base, pretrained: laion400m_s13b_b51k}   # the only LAION-400M ConvNeXt-B
+    arch: cnn
+    data: laion400m
+    objective: clip
+    owner: Joseph
+    layers: *cnb                       # under visual.trunk (a timm convnext_base)
+  deit3_vitb16:
+    load: {source: timm, name: deit3_base_patch16_224.fb_in22k_ft_in1k}
+    arch: vit
+    data: imagenet21k_ft_1k
     objective: supervised
     owner: Kaushik
     layers: *vit12                     # blocks.{i}
-  clip_rn50:
-    load: {source: open_clip, name: RN50, pretrained: openai}
+  convnext_base:
+    load: {source: timm, name: convnext_base.fb_in22k_ft_in1k}
     arch: cnn
-    data: openai_wit400m
-    objective: clip
+    data: imagenet21k_ft_1k
+    objective: supervised
     owner: Kaushik
-    layers: *rn50                      # under visual. Same 15 blocks as the other RN50s, as the plan's rule gives
-                                       # ([2] dropped layer2.3 here instead of layer3.0)
-  clip_vitb16:
-    load: {source: open_clip, name: ViT-B-16, pretrained: openai}
-    arch: vit
-    data: openai_wit400m
-    objective: clip
-    owner: Jingyuan
-    layers: *vit12                     # visual.transformer.resblocks.{i}
-  dinov2_vitb14:
+    layers: *cnb                       # [2]'s list for convnext_base
+  dinov2_vitb14:                       # H1 only
     load: {source: timm, name: vit_base_patch14_dinov2.lvd142m}
     arch: vit
     data: lvd142m
     objective: dinov2
-    owner: Joseph
-    layers: *vit12                     # blocks.{i}
-  dino_rn50:
-    load: {source: torch_hub, repo: facebookresearch/dino:main, name: dino_resnet50}
-    arch: cnn
-    data: imagenet1k
-    objective: dino
-    owner: Joseph
-    layers: *rn50
-  dino_vitb16:                         # team: new, so the DINO pair holds data and objective fixed
-    load: {source: torch_hub, repo: facebookresearch/dino:main, name: dino_vitb16}
-    arch: vit
-    data: imagenet1k
-    objective: dino
-    owner: Joseph
+    owner: Jingyuan
     layers: *vit12                     # blocks.{i}
 
-h2_pairs:                              # same objective and data, only the architecture differs
-  - [clip_rn50, clip_vitb16]
-  - [resnet50, vit_base]
-  - [convnext_base, vit_base]
-  - [dino_rn50, dino_vitb16]           # team: the proposal pairs DINO-RN50 with DINOv2, which also changes data and objective
+h2_pairs:                              # (plan) same objective and data, only the architecture differs; one owner per pair
+  - [clip_convnext_base, clip_vitb16]  # CLIP, LAION-400M: Joseph
+  - [convnext_base, deit3_vitb16]      # supervised, ImageNet-21K -> 1K: Kaushik
+
+pilot:                                 # (plan) Phase 2: one subject, the CNN path and the ViT path (CLS pooling)
+  models: [resnet50, deit3_vitb16]
+  subject: 1
 
 
 # ── Alignment and APA (S3, S5) ────────────────────────────────────────────
