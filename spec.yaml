@@ -139,12 +139,14 @@ ridge:                                 # as [2]
   folds: 5                             # KFold on half A (shuffle, seed 1): 5 models, each scored on half B, then averaged
   score: r2                            # team: the plan leaves R² or Pearson r open. R² is [2]'s main score; r is saved too
 
-layer_selection: half_A                # per model and ROI: best subject-mean score on half A, reported on half B (as [2])
+layer_selection: half_A                # per model and ROI: best subject-mean main outcome on half A, reported on half B (as [2])
 
 apa:                                   # as [2]
-  pattern: scores of one predictor on the 19 ROIs of one target subject
+  pattern: scores of one predictor on the ROIs of one target subject
   similarity: pearson                  # APS = r between a model's pattern and each brain-to-brain pattern for that ROI, averaged
-  main_outcome: raw                    # raw scores, not ceiling-normalized
+  main_outcome: score_norm_lower       # (decided 8 Dec) as [2]: each score / the target ROI's lower noise ceiling,
+                                       # models and brain-to-brain alike. S7 runs [2]'s own aggregation; raw scores are a check
+  exclude_rois: [V6, V6A]              # as [2]'s NSD runs: near-zero lower ceilings on still images. S2-S5 keep all 19
 
 noise_ceiling:                         # S3 computes all three
   upper: leave_one_out                 # each subject vs the vertex-wise mean of the other 7 (as [2])
