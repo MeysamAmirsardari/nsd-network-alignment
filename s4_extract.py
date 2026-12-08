@@ -33,14 +33,21 @@ def load_model_and_transform(model_cfg, input_size=224, device="cpu"):
     source = load_info["source"]
 
     if source == "timm":
-        model = timm.create_model(load_info["name"], pretrained=True)
+        if model_cfg["arch"] == "vit":
+            model = timm.create_model(
+                load_info["name"],
+                pretrained=True,
+                img_size=input_size,
+                dynamic_img_size=True,
+            )
+        else:
+            model = timm.create_model(load_info["name"], pretrained=True)
         data_cfg = timm.data.resolve_model_data_config(model)
         mean, std = data_cfg["mean"], data_cfg["std"]
     elif source == "open_clip":
         model, _, preprocess = open_clip.create_model_and_transforms(
             load_info["name"], pretrained=load_info["pretrained"]
         )
-        # Extract exact mean/std from OpenCLIP's Normalize transform
         norm = [t for t in preprocess.transforms if isinstance(t, transforms.Normalize)][0]
         mean, std = norm.mean, norm.std
     else:
@@ -49,7 +56,6 @@ def load_model_and_transform(model_cfg, input_size=224, device="cpu"):
     model.eval().to(device)
     transform = build_transform(mean, std, input_size=input_size)
     return model, transform
-
 
 def get_module_by_name(model, name):
     module = model

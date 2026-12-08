@@ -181,6 +181,9 @@ h3:                                    # team: fix before results
   people_route: []                     # team
   covariates: [coco_category, object_count, object_area]   # Joseph
 
+artifact_threshold: 2.5   # S8: artifact if patch-token norm > 2.5 x median of that layer
+                          # on the 1,000 shared images (H3 uses block 10's norms);
+                          # K = 4 reported as a sensitivity check
 
 # ── Files on the shared Drive (relative to DRIVE_DIR) ─────────────────────
 

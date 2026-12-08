@@ -11,7 +11,11 @@ Team code for our project on brain–model alignment across visual cortex region
 | [`s4_extract.py`](s4_extract.py) | **S4** (Joseph). Feature extraction: forward hooks on the spec's layers, each checkpoint's own preprocessing, pooling. Writes `features/{model}.h5` | |
 | [`s5_alignment.ipynb`](s5_alignment.ipynb) | **S5** (Kaushik). Model-side alignment and APA: every layer against every subject's ROIs, best layer per ROI on half A, APS against S3, bootstrap. Writes `results/s5/`. Reads `configs/spec.yaml` from the data folder (`DATA_DIR`) | |
 | [`s5_train_models.ipynb`](s5_train_models.ipynb) | **S5 on Colab, keeping the trained ridge models.** S5's scoring unchanged (same `results/s5/` files), plus the fitted models of each ROI's best layer, or of every layer | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/MeysamAmirsardari/nsd-network-alignment/blob/main/s5_train_models.ipynb) |
+| [`s5_plots.py`](s5_plots.py) | **S5 check plots** (Kaushik). Four figures per model: scores against the noise ceilings, APS against brain-to-brain, best layer per ROI, cross-region profiles. Writes `results/s5/plots/` | |
 | [`s6_results.py`](s6_results.py) | **S6** (Kaushik). The results table: checks any S6 table, merges S3's and every S5 table into `results/s6_all.csv`, loads filtered rows (e.g. best layers only) | |
+| [`s6_schema.md`](s6_schema.md) | **S6 schema** (Kaushik). What each column value means, who writes which file, common lookups | |
+| [`s8_artifacts.py`](s8_artifacts.py) | **S8** (Jingyuan). High-norm artifact tokens in the three ViTs (norms, k × median threshold, keep-masks for S4's `patch_mean`) and H3's CLIP attention entropy. Writes `artifact_tokens/` | |
+| [`s9_covariates.py`](s9_covariates.py) | **S9** (Joseph). COCO category, object count and object area for every image the subjects saw. Writes `coco_covariates.csv` | |
 | [`nsd_shared_betas.ipynb`](nsd_shared_betas.ipynb) | Volume (1.8 mm) betas for the shared images, for the two-route replication | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/MeysamAmirsardari/nsd-network-alignment/blob/main/nsd_shared_betas.ipynb) |
 
 Sign the [NSD Data Access Agreement](https://naturalscenesdataset.org) before running anything.
